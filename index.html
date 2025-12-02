@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mini Forum</title>
+<style>
+body { margin:0; font-family:'Segoe UI',sans-serif; display:flex; justify-content:center; 
+      background-image: url('https://images.unsplash.com/photo-1522202176988-66273c2fd55f?fit=crop&w=1350&q=80');
+      background-size: cover;
+      background-attachment: fixed;
+      background-position: center; color:#333;}
+.container { width:95%; max-width:1400px; display:flex; flex-direction:column; margin-top:20px; }
+#authBox, #forumBox { background:rgba(255,255,255,0.97); border-radius:15px; box-shadow:0 10px 25px rgba(0,0,0,0.3); padding:25px; margin:10px 0; }
+h2 { text-align:center; margin-bottom:20px; color:#1877f2; }
+input, textarea, select { width:100%; padding:12px; margin:10px 0; border-radius:12px; border:1px solid #ccd0d5; background:#f0f2f5; font-size:15px; }
+textarea { resize:none; }
+button { padding:10px 15px; border-radius:12px; border:none; background:#1877f2; color:white; font-size:14px; cursor:pointer; transition:0.3s; margin-top:5px; }
+button:hover { background:#155db2; }
+.topic { background:#fff; padding:20px; border-radius:15px; margin-top:15px; box-shadow:0 5px 15px rgba(0,0,0,0.15); display:flex; flex-direction:column; color:#333; }
+.topic-header { display:flex; align-items:center; margin-bottom:10px; cursor:pointer; }
+.topic-header img { width:50px; height:50px; border-radius:50%; margin-right:12px; }
+.topic-content { margin-bottom:12px; font-size:16px; }
+.reply { margin-top:10px; background:#f0f2f5; padding:12px; border-radius:12px; display:flex; align-items:center; }
+.reply b { color:#1877f2; margin-right:5px; cursor:pointer; }
+.nav-buttons { display:flex; justify-content:space-between; flex-wrap:wrap; margin-bottom:15px; }
+#usersListOverlay, #profileOverlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); justify-content:center; align-items:center; z-index:1000; }
+#usersListBox, #profileBox { background:white; padding:20px; border-radius:15px; max-width:500px; width:90%; max-height:80%; overflow-y:auto; color:#333; }
+#usersListBox h3, #profileBox h3 { text-align:center; margin-bottom:15px; }
+#usersListBox div, #profileBox div { padding:5px 0; border-bottom:1px solid #ddd; cursor:pointer; }
+#usersListBox button, #profileBox button { margin-top:10px; background:#e74c3c; }
+.badge { background:#2ecc71; color:white; padding:2px 6px; border-radius:6px; font-size:12px; margin-left:5px; }
+.new-topic-banner { text-align:center; margin-bottom:10px; color:#27ae60; font-weight:bold; }
+.like-button { width:25px; height:25px; padding:0; font-size:14px; display:flex; justify-content:center; align-items:center; margin-left:5px; background:#f39c12; border-radius:5px; }
+.tag { display:inline-block; background:#3498db; color:white; padding:2px 6px; border-radius:5px; font-size:12px; margin-right:5px; margin-top:5px; cursor:pointer; }
+#topics { margin-top:15px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+<div id="authBox">
+  <h2>Mini Forum</h2>
+  <input id="regLogin" placeholder="Логин" />
+  <input id="regPass" placeholder="Пароль" type="password" />
+  <input id="regName" placeholder="Имя" />
+  <select id="regGender">
+    <option value="Мужчина">Мужчина</option>
+    <option value="Женщина">Женщина</option>
+  </select>
+  <input id="regYear" placeholder="Год рождения" type="number" />
+  <input id="regBio" placeholder="Краткая информация о себе" />
+  <button onclick="registerUser()">Создать аккаунт</button>
+  <hr>
+  <input id="logLogin" placeholder="Логин" />
+  <input id="logPass" placeholder="Пароль" type="password" />
+  <button onclick="loginUser()">Войти</button>
+  <p id="authMsg" style="color:red;text-align:center;"></p>
+</div>
+
+<div id="forumBox" style="display:none;">
+  <div class="nav-buttons">
+    <button onclick="logout()" style="background:#e74c3c">Выйти из аккаунта</button>
+    <button onclick="addTopic()">Создать новую тему</button>
+    <button onclick="showUsers()" style="background:#2ecc71">Список пользователей</button>
+    <button onclick="toggleTrending()" style="background:#f39c12">Популярные темы</button>
+    <button onclick="showRandomTip()" style="background:#8e44ad">Совет дня</button>
+  </div>
+  <div id="newTopicBanner" class="new-topic-banner" style="display:none;">Новая тема добавлена!</div>
+  <input id="topicText" placeholder="Введите текст темы..." />
+  <input id="topicTags" placeholder="Теги через запятую..." />
+  <div id="topics"></div>
+  <div id="dailyTip" style="margin-top:15px; color:#8e44ad; font-weight:bold;"></div>
+</div>
+</div>
+
+<div id="usersListOverlay"><div id="usersListBox"><h3>Пользователи</h3><div id="usersListContent"></div><button onclick="hideUsers()">Закрыть</button></div></div>
+<div id="profileOverlay"><div id="profileBox"><h3>Профиль пользователя</h3><div id="profileContent"></div><button onclick="hideProfile()">Закрыть</button></div></div>
+
+<script>
+let users = JSON.parse(localStorage.getItem("users") || "{}");
+let currentUser = localStorage.getItem("currentUser");
+let topics = JSON.parse(localStorage.getItem("topics") || "[]");
+let userLikes = JSON.parse(localStorage.getItem("userLikes") || "{}");
+
+topics.forEach(t => { if (!t.replies) t.replies = []; if (!t.likes) t.likes=0; if(!t.tags)t.tags=[]; });
+
+const dailyTips = ["Помогай другим пользователям","Пиши конструктивные ответы","Используй теги для поиска","Будь вежлив на форуме","Следи за новыми темами"];
+
+function save() {
+  localStorage.setItem("users", JSON.stringify(users));
+  localStorage.setItem("topics", JSON.stringify(topics));
+  localStorage.setItem("userLikes", JSON.stringify(userLikes));
+}
+
+function registerUser() {
+  let login = document.getElementById('regLogin').value.trim();
+  let pass = document.getElementById('regPass').value.trim();
+  let name = document.getElementById('regName').value.trim();
+  let gender = document.getElementById('regGender').value;
+  let year = document.getElementById('regYear').value;
+  let bio = document.getElementById('regBio').value.trim();
+  if (!login || !pass || !year || !name) return document.getElementById('authMsg').textContent = "Введите все данные";
+  if (users[login]) return document.getElementById('authMsg').textContent = "Такой логин уже существует";
+  users[login] = { pass, name, gender, year, bio };
+  save();
+  document.getElementById('authMsg').textContent = "Аккаунт создан! Теперь войдите.";
+}
+
+function loginUser() {
+  let login = document.getElementById('logLogin').value.trim();
+  let pass = document.getElementById('logPass').value.trim();
+  if (users[login] && users[login].pass === pass) {
+    currentUser = login;
+    localStorage.setItem("currentUser", login);
+    if(!userLikes[currentUser]) userLikes[currentUser]={topics:{}, replies:{}};
+    openForum();
+  } else {
+    document.getElementById('authMsg').textContent = "Неверные данные";
+  }
+}
+
+function openForum() {
+  document.getElementById('authBox').style.display = "none";
+  document.getElementById('forumBox').style.display = "block";
+  renderTopics();
+  showRandomTip();
+}
+
+function logout() {
+  localStorage.removeItem("currentUser");
+  currentUser = null;
+  document.getElementById('forumBox').style.display = 'none';
+  document.getElementById('authBox').style.display = 'block';
+}
+
+function showProfile(username) {
+  let overlay = document.getElementById('profileOverlay');
+  let content = document.getElementById('profileContent');
+  if(users[username]){
+    let u = users[username];
+    content.innerHTML = `Логин: ${username}<br>Имя: ${u.name}<br>Пол: ${u.gender}<br>Год рождения: ${u.year}<br>О себе: ${u.bio || 'Не указано'}`;
+    overlay.style.display = 'flex';
+  }
+}
+
+function hideProfile() { document.getElementById('profileOverlay').style.display = 'none'; }
+
+function addTopic() {
+  let text = document.getElementById('topicText').value.trim();
+  let tags = document.getElementById('topicTags').value.split(',').map(t=>t.trim()).filter(t=>t);
+  if (!text) return;
+  topics.push({ user: currentUser, text, replies: [], likes: 0, tags });
+  document.getElementById('topicText').value = "";
+  document.getElementById('topicTags').value = "";
+  save();
+  renderTopics();
+}
+
+function renderTopics() {
+  let topicsDiv = document.getElementById("topics");
+  topicsDiv.innerHTML = "";
+  topics.forEach((t, index) => {
+    let div = document.createElement("div");
+    div.className = "topic";
+    div.innerHTML = `
+      <div class='topic-header' onclick='showProfile("${t.user}")'><img src='https://i.pravatar.cc/50?u=${t.user}' alt='avatar' /><b>${t.user}</b></div>
+      <div class='topic-content'>${t.text}</div>
+      ${t.tags.map(tag => `<span class='tag'>${tag}</span>`).join('')}<br>
+      <button class='like-button' onclick='likeItem(${index})'>❤️</button> ${t.likes}
+      <input id='replyInput${index}' placeholder='Ответить...' />
+      <button onclick='addReply(${index}, document.getElementById("replyInput${index}").value)'>Ответить</button>
+    `;
+    t.replies.forEach((r,ridx)=>{
+      let replyDiv = document.createElement('div');
+      replyDiv.className = 'reply';
+      replyDiv.innerHTML = `<b onclick='showProfile("${r.user}")'>${r.user}</b>: ${r.text} <button class='like-button' onclick='likeItem(${index},${ridx})'>❤️</button> ${r.likes}`;
+      div.appendChild(replyDiv);
+    });
+    topicsDiv.appendChild(div);
+  });
+}
+
+function addReply(topicIndex, replyText) {
+  if (!replyText) return;
+  if (!topics[topicIndex].replies) topics[topicIndex].replies = [];
+  topics[topicIndex].replies.push({ user: currentUser, text: replyText, likes: 0 });
+  save();
+  renderTopics();
+}
+
+function likeItem(topicIndex, replyIndex = null) {
+  if (!userLikes[currentUser]) userLikes[currentUser]={topics:{}, replies:{}};
+  if(replyIndex === null){
+    let key = topicIndex;
+    if(userLikes[currentUser].topics[key]){
+      topics[topicIndex].likes--;
+      userLikes[currentUser].topics[key] = false;
+    } else {
+      topics[topicIndex].likes++;
+      userLikes[currentUser].topics[key] = true;
+    }
+  } else {
+    let key = topicIndex + '-' + replyIndex;
+    if(userLikes[currentUser].replies[key]){
+      topics[topicIndex].replies[replyIndex].likes--;
+      userLikes[currentUser].replies[key] = false;
+    } else {
+      topics[topicIndex].replies[replyIndex].likes++;
+      userLikes[currentUser].replies[key] = true;
+    }
+  }
+  save();
+  renderTopics();
+}
+
+function showUsers() {
+  let overlay = document.getElementById('usersListOverlay');
+  let content = document.getElementById('usersListContent');
+  content.innerHTML = Object.keys(users).map(u => `<div onclick='showProfile("${u}")'>${u}</div>`).join('');
+  overlay.style.display = 'flex';
+}
+function hideUsers() { document.getElementById('usersListOverlay').style.display = 'none'; }
+
+function toggleTrending() {
+  topics.sort((a,b)=>b.likes - a.likes);
+  renderTopics();
+}
+
+function showRandomTip() {
+  let tip = dailyTips[Math.floor(Math.random()*dailyTips.length)];
+  document.getElementById('dailyTip').textContent = "Совет дня: " + tip;
+}
+
+if (currentUser) openForum();
+</script>
+</body>
+</html>
